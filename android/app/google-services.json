@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1033301521455",
+    "project_id": "carivent",
+    "storage_bucket": "carivent.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1033301521455:android:8fb7e7b564568657b6c2da",
+        "android_client_info": {
+          "package_name": "com.stefh.electivamovil.electiva_movil"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyArAdOTsWFcfUGOKfHVRpziCDLi0VbM_Ls"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
