@@ -2,6 +2,7 @@ import 'package:electiva_movil/core/theme/app_theme.dart';
 import 'package:electiva_movil/core/ui/premium_widgets.dart';
 import 'package:electiva_movil/features/events/data/event_item.dart';
 import 'package:electiva_movil/features/events/data/events_service.dart';
+import 'package:electiva_movil/features/events/widgets/horizontal_event_card.dart';
 import 'package:electiva_movil/features/modules/presentation/module_widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
@@ -50,16 +51,17 @@ class _EventsPageState extends State<EventsPage> {
     }
   }
 
-  String _formatDate(DateTime? value) {
+  String _formatCardDate(DateTime? value) {
     if (value == null) return '--';
-    final local = value.toLocal();
-    const months = [
-      'Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun',
-      'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic',
-    ];
-    final h = local.hour.toString().padLeft(2, '0');
-    final m = local.minute.toString().padLeft(2, '0');
-    return '${local.day} ${months[local.month - 1]}, $h:$m';
+    final d = value.toLocal();
+    const days = ['LUN', 'MAR', 'MIÉ', 'JUE', 'VIE', 'SÁB', 'DOM'];
+    return '${days[d.weekday - 1]} ${d.day}';
+  }
+
+  String _formatCardTime(DateTime? value) {
+    if (value == null) return '--:--';
+    final d = value.toLocal();
+    return '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
   }
 
   @override
@@ -79,7 +81,7 @@ class _EventsPageState extends State<EventsPage> {
             slivers: [
               _buildSliverAppBar(),
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 40),
+                padding: const EdgeInsets.only(top: 8, bottom: 40),
                 sliver: _buildBody(),
               ),
             ],
@@ -209,10 +211,7 @@ class _EventsPageState extends State<EventsPage> {
     if (_loading) {
       return SliverList(
         delegate: SliverChildBuilderDelegate(
-          (_, index) => Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: _SkeletonEventCard(index: index),
-          ),
+          (_, index) => _SkeletonEventCard(index: index),
           childCount: 6,
         ),
       );
@@ -249,263 +248,30 @@ class _EventsPageState extends State<EventsPage> {
       delegate: SliverChildBuilderDelegate(
         (context, index) {
           final item = _items[index];
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: _EventCard(
-              item: item,
-              formatDate: _formatDate,
-            )
-                .animate()
-                .fadeIn(
-                  duration: 450.ms,
-                  delay: Duration(milliseconds: 30 + index * 55),
-                )
-                .slideY(
-                  begin: 0.18,
-                  curve: Curves.easeOutCubic,
-                  duration: 400.ms,
-                  delay: Duration(milliseconds: 30 + index * 55),
-                ),
-          );
+          final delay = Duration(milliseconds: 30 + index * 70);
+          return HorizontalEventCard(
+            imageUrl: item.imageUrl,
+            title: item.name,
+            subtitle: item.site?.displayName ?? item.category ?? '',
+            date: _formatCardDate(item.startTime),
+            time: _formatCardTime(item.startTime),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => EventsDetailPage(item: item),
+              ),
+            ),
+          )
+              .animate()
+              .fadeIn(duration: 450.ms, delay: delay)
+              .slideY(
+                begin: 0.20,
+                end: 0,
+                curve: Curves.easeOutCubic,
+                duration: 400.ms,
+                delay: delay,
+              );
         },
         childCount: _items.length,
-      ),
-    );
-  }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Event Card
-// ─────────────────────────────────────────────────────────────────────────────
-
-class _EventCard extends StatefulWidget {
-  const _EventCard({
-    required this.item,
-    required this.formatDate,
-  });
-
-  final EventItem item;
-  final String Function(DateTime?) formatDate;
-
-  @override
-  State<_EventCard> createState() => _EventCardState();
-}
-
-class _EventCardState extends State<_EventCard> {
-  bool _pressed = false;
-
-  static Color _statusColor(String? status) {
-    final s = (status ?? '').trim().toUpperCase();
-    return switch (s) {
-      'ACTIVE' || 'CONFIRMED' || 'COMPLETED' => AppTheme.success,
-      'PENDING' || 'IN_PROGRESS' => AppTheme.warning,
-      'INACTIVE' || 'CANCELLED' || 'ARCHIVED' => AppTheme.error,
-      _ => AppTheme.info,
-    };
-  }
-
-  void _openEventDetail() {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (context) => EventsDetailPage(item: widget.item),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final statusColor = _statusColor(widget.item.status);
-
-    return GestureDetector(
-      onTap: _openEventDetail,
-      onTapDown: (_) => setState(() => _pressed = true),
-      onTapUp: (_) => setState(() => _pressed = false),
-      onTapCancel: () => setState(() => _pressed = false),
-      child: AnimatedScale(
-        scale: _pressed ? 0.978 : 1.0,
-        duration: const Duration(milliseconds: 130),
-        curve: Curves.easeOutCubic,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          decoration: BoxDecoration(
-            color: AppTheme.surface,
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(
-              color: _pressed
-                  ? AppTheme.brandPrimary.withValues(alpha: 0.45)
-                  : AppTheme.divider,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: AppTheme.brandPrimary
-                    .withValues(alpha: _pressed ? 0.14 : 0.06),
-                blurRadius: _pressed ? 30 : 20,
-                offset: const Offset(0, 8),
-              ),
-            ],
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(24),
-            child: IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // Status accent bar
-                  AnimatedContainer(
-                    duration: const Duration(milliseconds: 300),
-                    width: 5,
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          statusColor,
-                          statusColor.withValues(alpha: 0.25),
-                        ],
-                      ),
-                    ),
-                  ),
-                  // Content
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          // Header row: ID pill + status badge
-                          Row(
-                            children: [
-                              _IdPill(id: widget.item.id),
-                              const Spacer(),
-                              if (widget.item.status != null)
-                                StatusBadge(value: widget.item.status!),
-                            ],
-                          ),
-                          const SizedBox(height: 10),
-                          // Title
-                          Text(
-                            widget.item.name,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
-                              height: 1.3,
-                            ),
-                          ),
-                          // Description
-                          if ((widget.item.description ?? '').isNotEmpty) ...[
-                            const SizedBox(height: 6),
-                            Text(
-                              widget.item.description!,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: textTheme.bodySmall?.copyWith(
-                                color: AppTheme.textSecondary,
-                                height: 1.55,
-                              ),
-                            ),
-                          ],
-                          const SizedBox(height: 14),
-                          // Meta chips
-                          Wrap(
-                            spacing: 7,
-                            runSpacing: 6,
-                            children: [
-                              if (widget.item.type != null)
-                                _MetaChip(
-                                  icon: Icons.category_rounded,
-                                  label: widget.item.type!,
-                                  color: AppTheme.accentViolet,
-                                ),
-                              _MetaChip(
-                                icon: Icons.calendar_today_rounded,
-                                label: widget.formatDate(widget.item.startTime),
-                                color: AppTheme.accentTeal,
-                              ),
-                              if (widget.item.endTime != null)
-                                _MetaChip(
-                                  icon: Icons.flag_rounded,
-                                  label: widget.formatDate(widget.item.endTime),
-                                  color: AppTheme.textSecondary,
-                                ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _IdPill extends StatelessWidget {
-  const _IdPill({required this.id});
-  final int id;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: AppTheme.brandPrimary.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(
-          color: AppTheme.brandPrimary.withValues(alpha: 0.22),
-        ),
-      ),
-      child: Text(
-        '# $id',
-        style: GoogleFonts.poppins(
-          fontSize: 11,
-          fontWeight: FontWeight.w700,
-          color: AppTheme.brandPrimary,
-        ),
-      ),
-    );
-  }
-}
-
-class _MetaChip extends StatelessWidget {
-  const _MetaChip({
-    required this.icon,
-    required this.label,
-    required this.color,
-  });
-
-  final IconData icon;
-  final String label;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: color.withValues(alpha: 0.22)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 12, color: color),
-          const SizedBox(width: 5),
-          Text(
-            label,
-            style: TextStyle(
-              color: color,
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ],
       ),
     );
   }
@@ -522,7 +288,8 @@ class _SkeletonEventCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 140,
+      height: 120,
+      margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
       decoration: BoxDecoration(
         color: AppTheme.surface,
         borderRadius: BorderRadius.circular(24),
@@ -533,33 +300,31 @@ class _SkeletonEventCard extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Container(width: 5, color: AppTheme.divider),
             Expanded(
               child: Padding(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.fromLTRB(24, 20, 16, 20),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Row(
-                      children: [
-                        _Bone(width: 48, height: 22, radius: 8),
-                        const Spacer(),
-                        _Bone(width: 72, height: 22, radius: 11),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    _Bone(width: double.infinity, height: 16, radius: 6),
+                    _Bone(width: 56, height: 11, radius: 5),
+                    const SizedBox(height: 10),
+                    _Bone(width: double.infinity, height: 18, radius: 6),
                     const SizedBox(height: 6),
-                    _Bone(width: 220, height: 13, radius: 6),
-                    const SizedBox(height: 14),
-                    Row(
-                      children: [
-                        _Bone(width: 74, height: 24, radius: 12),
-                        const SizedBox(width: 8),
-                        _Bone(width: 106, height: 24, radius: 12),
-                      ],
-                    ),
+                    _Bone(width: 160, height: 13, radius: 6),
+                    const SizedBox(height: 10),
+                    _Bone(width: 130, height: 13, radius: 6),
                   ],
+                ),
+              ),
+            ),
+            Container(
+              width: 58,
+              decoration: BoxDecoration(
+                color: AppTheme.brandPrimary.withValues(alpha: 0.12),
+                borderRadius: const BorderRadius.only(
+                  topRight: Radius.circular(24),
+                  bottomRight: Radius.circular(24),
                 ),
               ),
             ),

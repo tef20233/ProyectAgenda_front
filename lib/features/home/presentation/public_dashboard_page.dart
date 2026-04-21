@@ -1,4 +1,4 @@
-﻿import 'dart:ui';
+import 'dart:ui';
 
 import 'dart:math' as math;
 
@@ -19,6 +19,11 @@ import 'package:intl/intl.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:electiva_movil/features/modules/presentation/notifications_page.dart';
+import 'package:electiva_movil/features/profile/pages/profile_page.dart';
+import 'package:electiva_movil/features/tickets/pages/wallet_page.dart';
+import 'package:electiva_movil/features/modules/presentation/module_widgets.dart';
+import 'package:electiva_movil/features/home/pages/explore_page.dart';
 
 class PublicDashboardPage extends StatefulWidget {
   const PublicDashboardPage({
@@ -152,6 +157,8 @@ class _PublicDashboardPageState extends State<PublicDashboardPage> {
       _canReadSurveys ||
       _canRespondSurveys ||
       _canReadSurveyResponses;
+  bool get _canDeleteTicket => _hasPermission('DELETE_TICKET');
+  bool get _canValidateTicket => _hasPermission('VALIDATE_TICKET');
   bool get _isEmailVerified => true; // Always allow, no email verification required
 
   String get _displayName => widget.isAuthenticated
@@ -1822,23 +1829,23 @@ class _PublicDashboardPageState extends State<PublicDashboardPage> {
     });
   }
 
-  Future<void> _buyTicket(Map<String, dynamic> event) async {
+  Future<bool> _buyTicket(Map<String, dynamic> event) async {
     if (!widget.isAuthenticated) {
       await _onProtectedAction();
-      return;
+      return false;
     }
     if (!_canCreateTicket || _ticketCreateForbidden) {
       _showSnack('Tu usuario no tiene permiso para comprar tickets.');
-      return;
+      return false;
     }
     final eventId = _asInt(event['id']);
     if (eventId == null) {
       _showSnack('No se pudo identificar el evento.');
-      return;
+      return false;
     }
     if (_hasTicketForEvent(eventId)) {
       _showSnack('Ya tienes ticket para este evento.');
-      return;
+      return false;
     }
     Map<String, dynamic>? capacity;
     try {
@@ -1846,7 +1853,7 @@ class _PublicDashboardPageState extends State<PublicDashboardPage> {
     } catch (_) {}
 
     if (!mounted) {
-      return;
+      return false;
     }
     final purchase = await showTicketPurchaseDialog(
       context,
@@ -1855,7 +1862,7 @@ class _PublicDashboardPageState extends State<PublicDashboardPage> {
       unitPrice: _eventUnitPrice(event),
     );
     if (purchase == null) {
-      return;
+      return false;
     }
     try {
       await widget.modulesService.createTicket(
@@ -1863,8 +1870,9 @@ class _PublicDashboardPageState extends State<PublicDashboardPage> {
         quantity: purchase.quantity,
         promotionCode: purchase.promotionCode,
       );
-      _showSnack('Ticket creado en PENDING. Espera confirmacion del admin.');
+      _showSnack('Ticket creado. Espera confirmacion del admin.');
       await _loadDashboardData();
+      return true;
     } catch (error) {
       if (error is ApiException && error.statusCode == 403) {
         if (mounted) {
@@ -1875,9 +1883,10 @@ class _PublicDashboardPageState extends State<PublicDashboardPage> {
         _showSnack(
           'El backend rechazo CREATE_TICKET para tu usuario. Pide el permiso y vuelve a iniciar sesion.',
         );
-        return;
+        return false;
       }
       _showSnack(error.toString());
+      return false;
     }
   }
 
@@ -2088,14 +2097,21 @@ class _PublicDashboardPageState extends State<PublicDashboardPage> {
             padding: const EdgeInsets.fromLTRB(12, 24, 12, 12),
             child: Container(
               decoration: BoxDecoration(
-                color: const Color(0xFFF8FAFC),
+                color: AppTheme.surface,
                 borderRadius: BorderRadius.circular(28),
-                border: Border.all(color: const Color(0xFFE5E7EB)),
-                boxShadow: const [
+                border: Border.all(
+                  color: AppTheme.brandPrimary.withValues(alpha: 0.18),
+                ),
+                boxShadow: [
                   BoxShadow(
-                    color: Color(0x1A0F172A),
-                    blurRadius: 28,
-                    offset: Offset(0, 18),
+                    color: AppTheme.brandPrimary.withValues(alpha: 0.12),
+                    blurRadius: 40,
+                    offset: const Offset(0, 16),
+                  ),
+                  const BoxShadow(
+                    color: Color(0x55000000),
+                    blurRadius: 24,
+                    offset: Offset(0, 8),
                   ),
                 ],
               ),
@@ -2105,6 +2121,18 @@ class _PublicDashboardPageState extends State<PublicDashboardPage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    // Drag handle
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 4,
+                        margin: const EdgeInsets.only(bottom: 16),
+                        decoration: BoxDecoration(
+                          color: AppTheme.divider,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
                     _SiteHeroVisual(
                       siteName: title,
                       city: city,
@@ -2114,17 +2142,18 @@ class _PublicDashboardPageState extends State<PublicDashboardPage> {
                       height: 184,
                     ),
                     const SizedBox(height: 16),
+                    // Tags
                     Wrap(
                       spacing: 8,
                       runSpacing: 8,
                       children: [
-                        const _TagBadge(
+                        _TagBadge(
                           label: 'RECINTO',
-                          color: Color(0xFF5A32CC),
+                          color: AppTheme.brandPrimary,
                         ),
                         _TagBadge(
-                          label: status,
-                          color: const Color(0xFF3B82F6),
+                          label: status.toUpperCase(),
+                          color: AppTheme.accentTeal,
                         ),
                       ],
                     ),
@@ -2133,7 +2162,7 @@ class _PublicDashboardPageState extends State<PublicDashboardPage> {
                       title,
                       style: Theme.of(context).textTheme.headlineSmall
                           ?.copyWith(
-                            color: const Color(0xFF0F172A),
+                            color: AppTheme.textPrimary,
                             fontWeight: FontWeight.w800,
                           ),
                     ),
@@ -2141,69 +2170,87 @@ class _PublicDashboardPageState extends State<PublicDashboardPage> {
                     Text(
                       'Un espacio preparado para experiencias en $city. Revisa su ubicacion, capacidad y si ya tiene eventos visibles en Carivent.',
                       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: const Color(0xFF475569),
+                        color: AppTheme.textSecondary,
                         height: 1.55,
                       ),
                     ),
                     const SizedBox(height: 18),
-                    _DetailRow(
+                    // Info rows
+                    _DarkDetailRow(
                       icon: Icons.location_city_outlined,
                       label: 'Ciudad',
                       value: city,
                     ),
-                    _DetailRow(
+                    _DarkDetailRow(
                       icon: Icons.map_outlined,
                       label: 'Direccion',
                       value: address,
                     ),
                     if (hasCoords)
-                      _DetailRow(
+                      _DarkDetailRow(
                         icon: Icons.my_location_outlined,
                         label: 'Coordenadas',
                         value:
                             '${latitude.toStringAsFixed(5)}, ${longitude.toStringAsFixed(5)}',
                       ),
-                    _DetailRow(
+                    _DarkDetailRow(
                       icon: Icons.groups_rounded,
                       label: 'Capacidad',
                       value: capacity == null
                           ? 'Capacidad flexible'
                           : '$capacity personas',
                     ),
-                    _DetailRow(
+                    _DarkDetailRow(
                       icon: Icons.local_activity_outlined,
                       label: 'Eventos visibles',
                       value: '$visibleEvents',
+                      valueColor: canOpenEvents
+                          ? AppTheme.brandPrimary
+                          : AppTheme.textSecondary,
                     ),
-                    _DetailRow(
+                    _DarkDetailRow(
                       icon: Icons.verified_outlined,
                       label: 'Estado',
                       value: status,
+                      valueColor: AppTheme.accentTeal,
                     ),
                     const SizedBox(height: 14),
+                    // Helper message
                     Container(
                       width: double.infinity,
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF5F7FF),
-                        borderRadius: BorderRadius.circular(18),
+                        color: AppTheme.surfaceRaised,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border(
+                          left: BorderSide(
+                            color: canOpenEvents
+                                ? AppTheme.brandPrimary
+                                : AppTheme.divider,
+                            width: 3,
+                          ),
+                        ),
                       ),
                       child: Text(
                         helperMessage,
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: const Color(0xFF334155),
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: AppTheme.textSecondary,
                           fontWeight: FontWeight.w600,
+                          height: 1.5,
                         ),
                       ),
                     ),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 12),
+                    // Maps card
                     Container(
                       width: double.infinity,
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: AppTheme.surfaceRaised,
                         borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                        border: Border.all(
+                          color: AppTheme.divider,
+                        ),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -2214,12 +2261,29 @@ class _PublicDashboardPageState extends State<PublicDashboardPage> {
                                 height: 42,
                                 width: 42,
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFFE9F0FF),
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
+                                    colors: [
+                                      AppTheme.brandPrimary.withValues(
+                                        alpha: 0.25,
+                                      ),
+                                      AppTheme.brandGradientEnd.withValues(
+                                        alpha: 0.15,
+                                      ),
+                                    ],
+                                  ),
                                   borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(
+                                    color: AppTheme.brandPrimary.withValues(
+                                      alpha: 0.30,
+                                    ),
+                                  ),
                                 ),
-                                child: const Icon(
+                                child: Icon(
                                   Icons.location_on_rounded,
-                                  color: Color(0xFF2563EB),
+                                  color: AppTheme.brandPrimary,
+                                  size: 20,
                                 ),
                               ),
                               const SizedBox(width: 12),
@@ -2232,26 +2296,26 @@ class _PublicDashboardPageState extends State<PublicDashboardPage> {
                                           ? 'Como llegar'
                                           : hasMapsUrl
                                           ? 'Mapa disponible'
-                                          : 'Mapa aun no disponible',
+                                          : 'Mapa no disponible',
                                       style: Theme.of(context)
-                                          .textTheme.titleMedium
+                                          .textTheme.titleSmall
                                           ?.copyWith(
-                                            color: const Color(0xFF0F172A),
+                                            color: AppTheme.textPrimary,
                                             fontWeight: FontWeight.w800,
                                           ),
                                     ),
-                                    const SizedBox(height: 4),
+                                    const SizedBox(height: 3),
                                     Text(
                                       hasCoords
-                                          ? 'Abre la ubicacion del recinto directamente en Google Maps.'
+                                          ? 'Abre la ubicacion directamente en Google Maps.'
                                           : hasMapsUrl
-                                          ? 'Usa el enlace del lugar para abrir la ruta en Google Maps.'
-                                          : 'Todavia no hay una ruta disponible para abrir este lugar en mapas.',
+                                          ? 'Usa el enlace del lugar para abrir la ruta.'
+                                          : 'Todavia no hay una ruta disponible para este lugar.',
                                       style: Theme.of(context)
                                           .textTheme.bodySmall
                                           ?.copyWith(
-                                            color: const Color(0xFF64748B),
-                                            height: 1.5,
+                                            color: AppTheme.textSecondary,
+                                            height: 1.45,
                                           ),
                                     ),
                                   ],
@@ -2261,38 +2325,104 @@ class _PublicDashboardPageState extends State<PublicDashboardPage> {
                           ),
                           if (hasMapsUrl) ...[
                             const SizedBox(height: 14),
-                            FilledButton.icon(
-                              onPressed: () => _openExternalMapUrl(mapsUrl),
-                              icon: const Icon(Icons.map_outlined),
-                              label: const Text('Abrir mapa'),
+                            SizedBox(
+                              width: double.infinity,
+                              child: FilledButton.icon(
+                                onPressed: () => _openExternalMapUrl(mapsUrl),
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: AppTheme.brandPrimary,
+                                  foregroundColor: Colors.white,
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 12,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                ),
+                                icon: const Icon(Icons.map_outlined, size: 18),
+                                label: const Text(
+                                  'Abrir mapa',
+                                  style: TextStyle(fontWeight: FontWeight.w700),
+                                ),
+                              ),
                             ),
                           ],
                         ],
                       ),
                     ),
-                    const SizedBox(height: 18),
+                    const SizedBox(height: 20),
+                    // Action buttons
                     Row(
                       children: [
                         Expanded(
-                          child: OutlinedButton(
-                            onPressed: () => navigator.pop(),
-                            child: const Text('Cerrar'),
+                          child: SizedBox(
+                            height: 52,
+                            child: OutlinedButton(
+                              onPressed: () => navigator.pop(),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: AppTheme.textSecondary,
+                                side: BorderSide(color: AppTheme.divider),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                              ),
+                              child: const Text(
+                                'Cerrar',
+                                style: TextStyle(fontWeight: FontWeight.w700),
+                              ),
+                            ),
                           ),
                         ),
                         if (canOpenEvents) ...[
                           const SizedBox(width: 10),
                           Expanded(
-                            child: FilledButton(
-                              onPressed: () async {
-                                navigator.pop();
-                                setState(() {
-                                  _searchController.text = title;
-                                  _search = title;
-                                  _currentIndex = _exploreTabIndex;
-                                });
-                                await _jumpDiscoverTo(520);
-                              },
-                              child: const Text('Ver eventos'),
+                            child: SizedBox(
+                              height: 52,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  gradient: const LinearGradient(
+                                    colors: [
+                                      AppTheme.brandPrimary,
+                                      AppTheme.brandGradientEnd,
+                                    ],
+                                  ),
+                                  borderRadius: BorderRadius.circular(16),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: AppTheme.brandPrimary.withValues(
+                                        alpha: 0.35,
+                                      ),
+                                      blurRadius: 16,
+                                      offset: const Offset(0, 4),
+                                    ),
+                                  ],
+                                ),
+                                child: FilledButton(
+                                  onPressed: () async {
+                                    navigator.pop();
+                                    setState(() {
+                                      _searchController.text = title;
+                                      _search = title;
+                                      _currentIndex = _exploreTabIndex;
+                                    });
+                                    await _jumpDiscoverTo(520);
+                                  },
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: Colors.transparent,
+                                    foregroundColor: Colors.white,
+                                    shadowColor: Colors.transparent,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(16),
+                                    ),
+                                  ),
+                                  child: const Text(
+                                    'Ver eventos',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
                         ],
@@ -2583,7 +2713,8 @@ class _PublicDashboardPageState extends State<PublicDashboardPage> {
   }
 
   void _onDestinationSelected(int index) {
-    if (!widget.isAuthenticated && index == _profileTabIndex) {
+    if (!widget.isAuthenticated &&
+        (index == _profileTabIndex || index == _notificationsTabIndex)) {
       _openGuestProfileAccess();
       return;
     }
@@ -3385,1302 +3516,84 @@ class _PublicDashboardPageState extends State<PublicDashboardPage> {
     );
   }
 
-  Widget _buildDiscoverTab() {
-    final filtered = _filteredEvents();
-    final discoverFeed = _eventsForDiscoverFeed(filtered);
+  Widget _buildExplorePageNew() {
+    final unread = _notifications.where((n) {
+      final read = n['read'] ?? n['isRead'] ?? false;
+      return read == false;
+    }).length;
 
-    if (_catalogNotFound) {
-      return RefreshIndicator(
-        onRefresh: _loadDashboardData,
-        child: ListView(
-          controller: _discoverScrollController,
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(20, 18, 20, 140),
-          children: [
-            _buildDiscoverHeader().animate().fadeIn(duration: 300.ms),
-            const SizedBox(height: 20),
-            _buildSearchBar()
-                .animate(delay: 80.ms)
-                .fadeIn(duration: 420.ms)
-                .slideY(begin: 0.08, end: 0),
-            const SizedBox(height: 22),
-            _buildCatalogNotFoundState()
-                .animate(delay: 120.ms)
-                .fadeIn(duration: 360.ms)
-                .slideY(begin: 0.06, end: 0),
-            if (!widget.isAuthenticated) ...[
-              const SizedBox(height: 24),
-              _buildPublicCta().animate(delay: 160.ms).fadeIn(duration: 420.ms),
-            ],
-          ],
-        ),
-      );
-    }
-
-    return RefreshIndicator(
+    return ExplorePage(
+      events: _events,
+      sites: _sites,
+      isLoading: _loading,
       onRefresh: _loadDashboardData,
-      child: ListView(
-        controller: _discoverScrollController,
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(20, 18, 20, 140),
-        children: [
-          _buildDiscoverHeader().animate().fadeIn(duration: 300.ms),
-          const SizedBox(height: 20),
-          _buildSearchBar()
-              .animate(delay: 80.ms)
-              .fadeIn(duration: 420.ms)
-              .slideY(begin: 0.08, end: 0),
-          if (!widget.isAuthenticated && _publicCatalogUnavailable) ...[
-            const SizedBox(height: 14),
-            _buildPublicCatalogInfo(),
-          ],
-          const SizedBox(height: 18),
-          _buildCategoryChips(),
-          const SizedBox(height: 18),
-          _buildDiscoverFeedModes(),
-          const SizedBox(height: 28),
-          _discoverSectionHeader(
-            'Eventos del mes',
-            'Lo que esta pasando este mes en el catalogo.',
-          ).animate(delay: 60.ms).fadeIn(duration: 380.ms),
-          const SizedBox(height: 14),
-          _buildMonthEventsCarousel()
-              .animate(delay: 100.ms)
-              .fadeIn(duration: 480.ms),
-          const SizedBox(height: 28),
-          _discoverSectionHeader(
-            'Catalogo completo',
-            'Explora conciertos, festivales, teatro y experiencias con filtros rapidos.',
-            actionLabel: 'Inicio',
-            onAction: () => _onDestinationSelected(_exploreTabIndex),
-          ),
-          const SizedBox(height: 14),
-          if (_loading && _events.isNotEmpty)
-            const Padding(
-              padding: EdgeInsets.only(bottom: 14),
-              child: LinearProgressIndicator(minHeight: 2),
-            ),
-          if (_error != null) _ErrorCard(message: _error!),
-          _buildEventList(discoverFeed),
-          const SizedBox(height: 30),
-          _discoverSectionHeader(
-            'Espacios recomendados',
-            'Recintos y venues que ya aportan contexto al catalogo de eventos.',
-          ),
-          const SizedBox(height: 14),
-          _buildFeaturedSites(),
-          if (!widget.isAuthenticated) ...[
-            const SizedBox(height: 30),
-            _buildPublicCta().animate(delay: 120.ms).fadeIn(duration: 500.ms),
-          ],
-          const SizedBox(height: 30),
-          _buildSurveyModuleSection()
-              .animate(delay: 80.ms)
-              .fadeIn(duration: 420.ms),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildFavoritesTab() {
-    if (!widget.isAuthenticated) {
-      return ListView(
-        padding: const EdgeInsets.fromLTRB(20, 18, 20, 132),
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: _FestivalPalette.paperWarm,
-                        borderRadius: BorderRadius.circular(999),
-                        border: Border.all(color: const Color(0x55A6471A)),
-                      ),
-                      child: Text(
-                        'Coleccion privada',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: _FestivalPalette.ink,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      'Favoritos',
-                      style: Theme.of(context).textTheme.headlineMedium
-                          ?.copyWith(
-                            color: _FestivalPalette.coral,
-                            fontWeight: FontWeight.w800,
-                          ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      'Tus guardados solo se activan cuando entras con una cuenta real.',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: _FestivalPalette.inkSoft,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              _DiscoverGlassButton(
-                onTap: () => _onDestinationSelected(_exploreTabIndex),
-                child: const Icon(
-                  Icons.explore_outlined,
-                  color: _FestivalPalette.coral,
-                  size: 20,
-                ),
-              ),
-            ],
-          ).animate().fadeIn(duration: 320.ms).slideY(begin: 0.06, end: 0),
-          const SizedBox(height: 20),
-          _FavoritesGuestPanel(
-                onLogin: widget.onOpenLogin,
-                onRegister: widget.onOpenRegister,
-              )
-              .animate(delay: 70.ms)
-              .fadeIn(duration: 360.ms)
-              .slideY(begin: 0.06, end: 0),
-        ],
-      );
-    }
-
-    final favorites = _homeUpcomingEvents(_favoriteEvents(_events));
-
-    return RefreshIndicator(
-      onRefresh: _loadDashboardData,
-      child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(20, 18, 20, 140),
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: _FestivalPalette.paperWarm,
-                        borderRadius: BorderRadius.circular(999),
-                        border: Border.all(color: const Color(0x55A6471A)),
-                      ),
-                      child: Text(
-                        'Coleccion privada',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: _FestivalPalette.ink,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      'Favoritos',
-                      style: Theme.of(context).textTheme.headlineMedium
-                          ?.copyWith(
-                            color: _FestivalPalette.coral,
-                            fontWeight: FontWeight.w800,
-                          ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      'Guarda eventos para volver rapido a los que mas te interesan.',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: _FestivalPalette.inkSoft,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              _DiscoverGlassButton(
-                onTap: () => _onDestinationSelected(_exploreTabIndex),
-                child: const Icon(
-                  Icons.explore_outlined,
-                  color: _FestivalPalette.coral,
-                  size: 20,
-                ),
-              ),
-            ],
-          ).animate().fadeIn(duration: 320.ms).slideY(begin: 0.06, end: 0),
-          const SizedBox(height: 20),
-          Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(28),
-              color: _FestivalPalette.paperSoft,
-              border: Border.all(color: _FestivalPalette.line),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0x12141414),
-                  blurRadius: 18,
-                  offset: Offset(0, 8),
-                ),
-              ],
-            ),
-            child: Row(
-              children: [
-                Container(
-                  height: 54,
-                  width: 54,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(18),
-                    gradient: const LinearGradient(
-                      colors: [
-                        _FestivalPalette.yellow,
-                        _FestivalPalette.orange,
-                      ],
-                    ),
-                  ),
-                  child: const Icon(
-                    Icons.favorite_rounded,
-                    color: _FestivalPalette.ink,
-                    size: 28,
-                  ),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '${favorites.length} evento${favorites.length == 1 ? '' : 's'} guardado${favorites.length == 1 ? '' : 's'}',
-                        style: Theme.of(context).textTheme.titleMedium
-                            ?.copyWith(
-                              color: _FestivalPalette.ink,
-                              fontWeight: FontWeight.w800,
-                            ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        'Tu shortlist visual vive aqui para retomar compras o revisar detalles despues.',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: _FestivalPalette.inkSoft,
-                          height: 1.5,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ).animate(delay: 70.ms).fadeIn(duration: 360.ms).slideY(begin: 0.06, end: 0),
-          const SizedBox(height: 24),
-          if (favorites.isEmpty)
-            const _DiscoverEmptyCard(
-                  title: 'Aun no has guardado eventos',
-                  subtitle:
-                      'Toca el corazon en Inicio o Explorar y apareceran aqui tus planes favoritos.',
-                )
-                .animate(delay: 120.ms)
-                .fadeIn(duration: 360.ms)
-                .slideY(begin: 0.06, end: 0)
-          else
-            Column(
-              children: [
-                for (var i = 0; i < favorites.length; i++) ...[
-                  PremiumEventCard(
-                    title: favorites[i]['name']?.toString() ?? '--',
-                    venue: favorites[i]['place']?['name']?.toString() ?? 'Lugar...',
-                    city: _eventCity(favorites[i]),
-                    dateText: _formatDate(favorites[i]['startTime']),
-                    priceText: _formatCurrency(_eventUnitPrice(favorites[i])),
-                    category: (favorites[i]['type'] ?? 'Evento').toString().toUpperCase(),
-                    imageUrl: _eventImageUrl(favorites[i]),
-                    height: 320,
-                    onTap: () => _showEventDetails(
-                      favorites[i],
-                      heroTag: _eventHeroTag(favorites[i], surface: 'favorites-list'),
-                    ),
-                    onFavoriteTap: () => _toggleFavoriteEvent(favorites[i]),
-                    isFavorite: true,
-                  ),
-                  const SizedBox(height: 20),
-                ],
-              ],
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTicketWalletHeader(
-    List<Map<String, dynamic>> activeTickets,
-    List<Map<String, dynamic>> usedTickets,
-    List<Map<String, dynamic>> expiredTickets,
-  ) {
-    final nextTicket = activeTickets.isEmpty
-        ? null
-        : _sortTicketsByDate(activeTickets).first;
-
-    return _WalletHeader(
-      displayName: _displayName,
-      activeCount: activeTickets.length,
-      usedCount: usedTickets.length,
-      expiredCount: expiredTickets.length,
-      nextEventLabel: nextTicket == null
-          ? 'Sin evento proximo'
-          : _ticketDateLabel(nextTicket),
-    );
-  }
-
-  Widget _buildTicketStatsRow({
-    required int activeCount,
-    required int usedCount,
-    required int expiredCount,
-  }) {
-    return Row(
-      children: [
-        Expanded(
-          child: _WalletStatCard(
-            count: activeCount,
-            label: 'Activos',
-            active: _ticketTab == 0,
-            color: const Color(0xFF3B82F6),
-            onTap: () => setState(() => _ticketTab = 0),
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: _WalletStatCard(
-            count: usedCount,
-            label: 'Usados',
-            active: _ticketTab == 1,
-            color: const Color(0xFF14B8A6),
-            onTap: () => setState(() => _ticketTab = 1),
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: _WalletStatCard(
-            count: expiredCount,
-            label: 'Vencidos',
-            active: _ticketTab == 2,
-            color: const Color(0xFFF43F5E),
-            onTap: () => setState(() => _ticketTab = 2),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildActiveTicketCarousel(List<Map<String, dynamic>> activeTickets) {
-    if (activeTickets.isEmpty) {
-      return const _DiscoverEmptyCard(
-        title: 'Todavia no tienes pases activos',
-        subtitle:
-            'Cuando compres una boleta, aparecera aqui como wallet digital.',
-      );
-    }
-
-    return ValueListenableBuilder<double>(
-      valueListenable: _ticketWalletPage,
-      builder: (context, currentPage, _) {
-        return Column(
-          children: [
-            SizedBox(
-              height: 410,
-              child: NotificationListener<ScrollNotification>(
-                onNotification: (notification) {
-                  if (notification.depth != 0) {
-                    return false;
-                  }
-                  final metrics = notification.metrics;
-                  if (metrics is! PageMetrics) {
-                    return false;
-                  }
-                  final page = metrics.page ?? currentPage;
-                  if ((_ticketWalletPage.value - page).abs() > 0.001) {
-                    _ticketWalletPage.value = page;
-                  }
-                  return false;
-                },
-                child: PageView.builder(
-                  controller: _ticketWalletController,
-                  itemCount: activeTickets.length,
-                  itemBuilder: (context, index) {
-                    final ticket = activeTickets[index];
-                    final delta = (index - currentPage).abs().clamp(0.0, 1.2);
-                    final scale = 1 - (delta * 0.08);
-                    final verticalOffset = delta * 18;
-
-                    return Transform.translate(
-                      offset: Offset(0, verticalOffset),
-                      child: Transform.scale(
-                        scale: scale,
-                        child: Padding(
-                          padding: EdgeInsets.only(
-                            right: index == activeTickets.length - 1 ? 0 : 10,
-                          ),
-                          child: _WalletTicketCard(
-                            ticket: ticket,
-                            qrCode: _ticketQr(ticket),
-                            paymentStatus: _paymentStatus(ticket),
-                            dateLabel: _ticketDateLabel(ticket),
-                            locationLabel: _ticketLocationLabel(ticket),
-                            addressLabel: _ticketAddressLabel(ticket),
-                            imageUrl: _ticketImageUrl(ticket),
-                            palette: _eventPalette(_ticketEvent(ticket)),
-                            focusFactor: 1 - (delta * 0.5),
-                            onTap: () => _showTicketDetailsSheet(ticket),
-                          ),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ),
-            ),
-            const SizedBox(height: 14),
-            _DiscoverPageIndicator(
-              itemCount: activeTickets.length,
-              page: currentPage,
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  Widget _buildTicketFilterTabs() {
-    return _WalletFilterTabs(
-      currentIndex: _ticketTab,
-      onChanged: (index) => setState(() => _ticketTab = index),
-    );
-  }
-
-  Widget _buildTicketHistoryList(List<Map<String, dynamic>> tickets) {
-    if (!_loading && tickets.isEmpty) {
-      return const _DiscoverEmptyCard(
-        title: 'No hay tickets en esta vista',
-        subtitle:
-            'Cambia de filtro o compra una nueva boleta para llenar tu wallet.',
-      );
-    }
-
-    return Column(
-      children: [
-        for (var i = 0; i < tickets.length; i++)
-          Dismissible(
-                key: ValueKey('wallet-ticket-${tickets[i]['id']}-$_ticketTab'),
-                direction: _canCancelTicket(tickets[i])
-                    ? DismissDirection.horizontal
-                    : DismissDirection.startToEnd,
-                confirmDismiss: (direction) async {
-                  if (direction == DismissDirection.startToEnd) {
-                    await _showTicketDetailsSheet(tickets[i]);
-                    return false;
-                  }
-                  if (direction == DismissDirection.endToStart &&
-                      _canCancelTicket(tickets[i])) {
-                    await _cancelTicket(tickets[i]);
-                    return false;
-                  }
-                  return false;
-                },
-                background: const _WalletSwipeAction(
-                  alignment: Alignment.centerLeft,
-                  icon: Icons.visibility_rounded,
-                  label: 'Ver ticket',
-                  color: Color(0xFF3B82F6),
-                ),
-                secondaryBackground: _canCancelTicket(tickets[i])
-                    ? const _WalletSwipeAction(
-                        alignment: Alignment.centerRight,
-                        icon: Icons.cancel_outlined,
-                        label: 'Cancelar',
-                        color: Color(0xFFF43F5E),
-                      )
-                    : null,
-                child: _WalletHistoryCard(
-                  ticket: tickets[i],
-                  qrCode: _ticketQr(tickets[i]),
-                  paymentStatus: _paymentStatus(tickets[i]),
-                  dateLabel: _ticketDateLabel(tickets[i]),
-                  locationLabel: _ticketLocationLabel(tickets[i]),
-                  imageUrl: _ticketImageUrl(tickets[i]),
-                  palette: _eventPalette(_ticketEvent(tickets[i])),
-                  status: _ticketStatus(tickets[i]),
-                  onTap: () => _showTicketDetailsSheet(tickets[i]),
-                ),
-              )
-              .animate(delay: (70 + i * 55).ms)
-              .fadeIn(duration: 360.ms)
-              .slideY(begin: 0.08, end: 0),
-      ],
+      isFavorite: _isFavoriteEvent,
+      onToggleFavorite: _toggleFavoriteEvent,
+      onBuyTicket: _buyTicket,
+      onOpenWallet: () => _onDestinationSelected(_ticketsTabIndex),
+      onOpenNotifications: () => _onDestinationSelected(_notificationsTabIndex),
+      onOpenSite: _showSiteDetails,
+      unreadNotificationCount: unread,
+      isAuthenticated: widget.isAuthenticated,
+      error: _error,
     );
   }
 
   Widget _buildTicketsTab() {
-    if (!widget.isAuthenticated) {
-      return _TicketGuestPanel(
-        onLogin: widget.onOpenLogin,
-        onRegister: widget.onOpenRegister,
-      );
-    }
-
-    if (!_canReadTickets) {
-      return const _DiscoverEmptyCard(
-        title: 'Sin permiso para tickets',
-        subtitle: 'Tu usuario no tiene habilitado READ_TICKETS.',
-      );
-    }
-
-    _ensurePrivateDataVisible();
-
-    final activeTickets = _sortTicketsByDate(
-      _tickets.where((ticket) => _ticketStatus(ticket) == _TicketStatus.active),
-    );
-    final usedTickets = _sortTicketsByDate(
-      _tickets.where((ticket) => _ticketStatus(ticket) == _TicketStatus.used),
-      ascending: false,
-    );
-    final expiredTickets = _sortTicketsByDate(
-      _tickets.where(
-        (ticket) => _ticketStatus(ticket) == _TicketStatus.expired,
-      ),
-      ascending: false,
-    );
-    final visibleTickets = switch (_ticketTab) {
-      0 => activeTickets,
-      1 => usedTickets,
-      _ => expiredTickets,
-    };
-
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 18, 20, 140),
-      children: [
-        _buildTicketWalletHeader(
-          activeTickets,
-          usedTickets,
-          expiredTickets,
-        ).animate().fadeIn(duration: 340.ms).slideY(begin: 0.08, end: 0),
-        const SizedBox(height: 18),
-        _buildTicketStatsRow(
-          activeCount: activeTickets.length,
-          usedCount: usedTickets.length,
-          expiredCount: expiredTickets.length,
-        ),
-        const SizedBox(height: 26),
-        _discoverSectionHeader(
-          'Wallet activa',
-          'Tus pases listos para entrar. Desliza y toca la portada para girar el ticket.',
-          actionLabel: activeTickets.isEmpty ? null : 'Ver historial',
-          onAction: activeTickets.isEmpty
-              ? null
-              : () => setState(() => _ticketTab = 1),
-        ),
-        const SizedBox(height: 14),
-        if (_loading && _tickets.isNotEmpty)
-          const Padding(
-            padding: EdgeInsets.only(bottom: 14),
-            child: LinearProgressIndicator(minHeight: 2),
-          ),
-        _buildActiveTicketCarousel(activeTickets),
-        const SizedBox(height: 28),
-        _discoverSectionHeader(
-          'Historial',
-          'Cambia entre activos, usados y vencidos. Desliza para acciones rapidas.',
-        ),
-        const SizedBox(height: 14),
-        _buildTicketFilterTabs(),
-        const SizedBox(height: 16),
-        _buildTicketHistoryList(visibleTickets),
-      ],
+    if (!widget.isAuthenticated) return const SizedBox.shrink();
+    return WalletPage(
+      service: widget.modulesService,
+      sessionController: widget.sessionController!,
+      canCreate: _canCreateTicket,
+      canRead: _canReadTickets,
+      canValidate: _canValidateTicket,
+      emailVerified: _isEmailVerified,
+      canDelete: _canDeleteTicket,
     );
   }
 
-  Widget _buildNotificationsHeader(List<Map<String, dynamic>> notifications) {
-    final unreadCount = notifications.where(_isUnread).length;
-    final weekCount = notifications.where((item) {
-      final date = _notificationDate(item);
-      return date != null && DateTime.now().difference(date).inDays < 7;
-    }).length;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: _FestivalPalette.paperWarm,
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(color: const Color(0x55A6471A)),
-                    ),
-                    child: Text(
-                      widget.isAuthenticated
-                          ? '/// TU CENTRO DE ALERTAS ///'
-                          : '/// ALERTAS CARIVENT ///',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: _FestivalPalette.ink,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 1,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  Text(
-                    widget.isAuthenticated
-                        ? 'Todo lo importante, sin perder el ritmo.'
-                        : 'Las novedades buenas viven aqui.',
-                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                      color: _FestivalPalette.ink,
-                      fontWeight: FontWeight.w800,
-                      height: 1.02,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    widget.isAuthenticated
-                        ? 'Pagos, tickets y cambios de eventos en una sola vista, sin ruido ni bloques de mas.'
-                        : 'Inicia sesion para seguir tickets, pagos y recordatorios sin perderte nada.',
-                    style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                      color: _FestivalPalette.inkSoft,
-                      height: 1.5,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 14),
-            if (widget.isAuthenticated) ...[
-              _DiscoverIconButton(
-                icon: Icons.refresh_rounded,
-                onTap: _loadDashboardData,
-              ),
-            ] else
-              Wrap(
-                spacing: 10,
-                runSpacing: 10,
-                children: [
-                  _DiscoverGhostButton(
-                    label: 'Entrar',
-                    onTap: widget.onOpenLogin,
-                  ),
-                  _DiscoverAccentButton(
-                    label: 'Registro',
-                    icon: Icons.person_add_alt_1_rounded,
-                    onTap: widget.onOpenRegister,
-                  ),
-                ],
-              ),
-          ],
-        ),
-        const SizedBox(height: 18),
-        Container(
-          clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(28),
-            color: _FestivalPalette.paperSoft,
-            border: Border.all(color: _FestivalPalette.line),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x16141414),
-                blurRadius: 24,
-                offset: Offset(0, 14),
-              ),
-            ],
-          ),
-          child: Stack(
-            children: [
-              const Positioned(
-                left: -18,
-                top: -18,
-                child: Opacity(
-                  opacity: 0.92,
-                  child: _FestivalSunburst(
-                    size: 96,
-                    color: _FestivalPalette.orange,
-                    rays: 13,
-                  ),
-                ),
-              ),
-              Positioned(
-                right: -16,
-                bottom: -14,
-                child: Opacity(
-                  opacity: 0.9,
-                  child: _FestivalStripeCircle(
-                    size: 82,
-                    baseColor: _FestivalPalette.coral,
-                    stripeColor: _FestivalPalette.yellow,
-                  ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.all(20),
-                child: Wrap(
-                  spacing: 12,
-                  runSpacing: 12,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    _WalletHeaderPill(
-                      icon: Icons.mark_email_unread_outlined,
-                      label: '$unreadCount sin leer',
-                    ),
-                    _WalletHeaderPill(
-                      icon: Icons.schedule_rounded,
-                      label: '$weekCount esta semana',
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildNotificationFilterBar() {
-    return _NotificationFilterBar(
-      current: _notificationFilter,
-      onChanged: _setNotificationFilter,
-    );
-  }
-
-  Widget _buildPriorityNotificationsCarousel(
-    List<Map<String, dynamic>> notifications,
-  ) {
-    if (notifications.isEmpty) {
-      return const SizedBox.shrink();
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const _NotificationSectionHeader(
-          title: 'Prioridad',
-          subtitle: 'Lo que requiere atencion primero',
-        ),
-        const SizedBox(height: 14),
-        SizedBox(
-          height: 212,
-          child: ValueListenableBuilder<double>(
-            valueListenable: _notificationPriorityPage,
-            builder: (context, page, _) {
-              return NotificationListener<ScrollNotification>(
-                onNotification: (notification) {
-                  if (notification.depth != 0 ||
-                      notification.metrics.axis != Axis.horizontal) {
-                    return false;
-                  }
-                  final metrics = notification.metrics;
-                  if (metrics is! PageMetrics) {
-                    return false;
-                  }
-                  final nextPage = metrics.page ?? 0;
-                  if ((_notificationPriorityPage.value - nextPage).abs() >
-                      0.001) {
-                    _notificationPriorityPage.value = nextPage;
-                  }
-                  return false;
-                },
-                child: PageView.builder(
-                  controller: _notificationPriorityController,
-                  itemCount: notifications.length,
-                  itemBuilder: (context, index) {
-                    final item = notifications[index];
-                    final delta = (page - index).abs().clamp(0.0, 1.0);
-                    return Padding(
-                      padding: EdgeInsets.only(
-                        right: index == notifications.length - 1 ? 0 : 10,
-                      ),
-                      child: Transform.scale(
-                        scale: 1 - (delta * 0.06),
-                        alignment: Alignment.center,
-                        child: _PriorityNotificationCard(
-                          item: item,
-                          visuals: _notificationVisuals(item),
-                          unread: _isUnread(item),
-                          timeLabel: _notificationRelativeTime(item),
-                          onTap: () => _toggleNotificationExpanded(item),
-                          onAction: () =>
-                              _handleNotificationPrimaryAction(item),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              );
-            },
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildNotificationList(List<Map<String, dynamic>> notifications) {
-    return Column(
-      children: [
-        for (var i = 0; i < notifications.length; i++)
-          Dismissible(
-            key: ValueKey(
-              'notification-${_notificationIdentity(notifications[i])}-${_notificationFilter.name}',
-            ),
-            direction: DismissDirection.horizontal,
-            confirmDismiss: (direction) async {
-              if (direction == DismissDirection.startToEnd) {
-                if (_isUnread(notifications[i]) && _canUpdateNotifications) {
-                  await _markAsRead(notifications[i]);
-                } else {
-                  _toggleNotificationExpanded(notifications[i]);
-                }
-              } else {
-                _toggleNotificationExpanded(notifications[i]);
-              }
-              return false;
-            },
-            background: _NotificationSwipeAction(
-              alignment: Alignment.centerLeft,
-              icon: _isUnread(notifications[i]) && _canUpdateNotifications
-                  ? Icons.drafts_outlined
-                  : Icons.unfold_more_rounded,
-              label: _isUnread(notifications[i]) && _canUpdateNotifications
-                  ? 'Marcar leida'
-                  : 'Expandir',
-              colors: const [Color(0xFF0F766E), Color(0xFF2563EB)],
-            ),
-            secondaryBackground: const _NotificationSwipeAction(
-              alignment: Alignment.centerRight,
-              icon: Icons.auto_awesome_outlined,
-              label: 'Ver detalle',
-              colors: [Color(0xFF7C3AED), Color(0xFFEC4899)],
-            ),
-            child: _PulseNotificationCard(
-              item: notifications[i],
-              visuals: _notificationVisuals(notifications[i]),
-              unread: _isUnread(notifications[i]),
-              expanded: _isNotificationExpanded(notifications[i]),
-              timeLabel: _notificationRelativeTime(notifications[i]),
-              onTap: () => _toggleNotificationExpanded(notifications[i]),
-              onPrimaryAction: () =>
-                  _handleNotificationPrimaryAction(notifications[i]),
-              onMarkRead: _isUnread(notifications[i]) && _canUpdateNotifications
-                  ? () => _markAsRead(notifications[i])
-                  : null,
-            ),
-          ).animate(delay: (70 + i * 50).ms).fadeIn().slideY(begin: 0.08, end: 0),
-      ],
+  Widget _buildFavoritesTab() {
+    final favorites = _events.where((e) => _isFavoriteEvent(e)).toList();
+    return ExplorePage(
+      events: favorites,
+      sites: const [],
+      isLoading: _loading,
+      onRefresh: _loadDashboardData,
+      isFavorite: _isFavoriteEvent,
+      onToggleFavorite: _toggleFavoriteEvent,
+      onBuyTicket: _buyTicket,
+      onOpenWallet: () => _onDestinationSelected(_ticketsTabIndex),
+      onOpenNotifications: () => _onDestinationSelected(_notificationsTabIndex),
+      onOpenSite: _showSiteDetails,
+      unreadNotificationCount: 0,
+      isAuthenticated: widget.isAuthenticated,
+      error: favorites.isEmpty && !_loading ? 'No tienes eventos favoritos aun.' : _error,
     );
   }
 
   Widget _buildNotificationsTab() {
-    final sortedNotifications = _sortNotificationsByDate(_notifications);
-
-    if (!widget.isAuthenticated) {
-      return ListView(
-        padding: const EdgeInsets.fromLTRB(20, 18, 20, 132),
-        children: [
-          _buildNotificationsHeader(const []),
-          const SizedBox(height: 20),
-          _NotificationGuestPanel(
-            onLogin: widget.onOpenLogin,
-            onRegister: widget.onOpenRegister,
-          ),
-        ],
-      );
-    }
-    if (!_canReadNotifications) {
-      return ListView(
-        padding: const EdgeInsets.fromLTRB(20, 18, 20, 132),
-        children: [
-          _buildNotificationsHeader(sortedNotifications),
-          const SizedBox(height: 20),
-          const _DiscoverEmptyCard(
-            title: 'Sin permiso para notificaciones',
-            subtitle: 'Tu usuario no tiene habilitado READ_NOTIFICATIONS.',
-          ),
-        ],
-      );
-    }
-
-    final filteredNotifications = sortedNotifications
-        .where(_matchesNotificationFilter)
-        .toList();
-    final hasAnyNotifications = sortedNotifications.isNotEmpty;
-    final priorityNotifications = _priorityNotifications(filteredNotifications);
-    final sections = <MapEntry<String, List<Map<String, dynamic>>>>[];
-    const labels = ['Hoy', 'Ayer', 'Esta semana', 'Anteriores'];
-    for (final label in labels) {
-      final items = filteredNotifications
-          .where((item) => _notificationSectionLabel(item) == label)
-          .toList();
-      if (items.isNotEmpty) {
-        sections.add(MapEntry(label, items));
-      }
-    }
-
-    final emptySubtitle = hasAnyNotifications
-        ? switch (_notificationFilter) {
-            _NotificationFilter.all =>
-              'No tienes notificaciones pendientes por ahora.',
-            _NotificationFilter.unread =>
-              'No hay alertas sin leer. Tu bandeja esta al dia.',
-            _NotificationFilter.purchases =>
-              'No hay novedades de compras o pagos recientes.',
-            _NotificationFilter.tickets =>
-              'No hay movimientos recientes relacionados con tickets.',
-            _NotificationFilter.events =>
-              'No hay recordatorios ni cambios de eventos por ahora.',
-          }
-        : 'Tu bandeja esta en silencio. Cuando llegue actividad nueva, aparecera aqui con prioridad y contexto.';
-    final emptyTitle = hasAnyNotifications
-        ? switch (_notificationFilter) {
-            _NotificationFilter.all => 'Todo al dia',
-            _NotificationFilter.unread => 'Sin alertas sin leer',
-            _NotificationFilter.purchases => 'Sin novedades de compras',
-            _NotificationFilter.tickets => 'Sin movimientos de tickets',
-            _NotificationFilter.events => 'Sin cambios de eventos',
-          }
-        : 'Pulse en silencio';
-    final emptyTags = hasAnyNotifications
-        ? switch (_notificationFilter) {
-            _NotificationFilter.all => const <String>[
-              'Bandeja limpia',
-              'Sin urgencias',
-              'Pulso estable',
-            ],
-            _NotificationFilter.unread => const <String>[
-              'Todo leido',
-              'Sin pendientes',
-              'Estado limpio',
-            ],
-            _NotificationFilter.purchases => const <String>[
-              'Sin pagos nuevos',
-              'Compras quietas',
-              'Caja al dia',
-            ],
-            _NotificationFilter.tickets => const <String>[
-              'Sin cambios',
-              'Tickets estables',
-              'Wallet quieta',
-            ],
-            _NotificationFilter.events => const <String>[
-              'Sin recordatorios',
-              'Sin cambios',
-              'Agenda calma',
-            ],
-          }
-        : const <String>['Sin alertas', 'Modo descanso', 'Bandeja limpia'];
-
-    return RefreshIndicator(
-      onRefresh: _loadDashboardData,
-      child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(
-          parent: BouncingScrollPhysics(),
-        ),
-        padding: const EdgeInsets.fromLTRB(20, 18, 20, 132),
-        children: [
-          _buildNotificationsHeader(
-            sortedNotifications,
-          ).animate().fadeIn(duration: 420.ms).slideY(begin: 0.06, end: 0),
-          if (hasAnyNotifications ||
-              _notificationFilter != _NotificationFilter.all) ...[
-            const SizedBox(height: 18),
-            _buildNotificationFilterBar()
-                .animate(delay: 80.ms)
-                .fadeIn(duration: 420.ms)
-                .slideY(begin: 0.06, end: 0),
-          ],
-          if (!hasAnyNotifications && !_loading) const SizedBox(height: 22),
-          if (_loading) ...[
-            const SizedBox(height: 16),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(999),
-              child: const LinearProgressIndicator(
-                minHeight: 3,
-                color: Color(0xFF8B5CF6),
-                backgroundColor: Color(0x3311182B),
-              ),
-            ),
-          ],
-          if (priorityNotifications.isNotEmpty) ...[
-            const SizedBox(height: 22),
-            _buildPriorityNotificationsCarousel(priorityNotifications)
-                .animate(delay: 200.ms)
-                .fadeIn(duration: 420.ms)
-                .slideY(begin: 0.06, end: 0),
-          ],
-          const SizedBox(height: 24),
-          if (!_loading && filteredNotifications.isEmpty)
-            AppEmptyNotificationsView(
-                  compact: true,
-                  eyebrow: 'Pulse Center',
-                  title: emptyTitle,
-                  description: emptySubtitle,
-                  actionLabel: 'Actualizar bandeja',
-                  onAction: _loadDashboardData,
-                  tags: emptyTags,
-                )
-                .animate(delay: 220.ms)
-                .fadeIn(duration: 420.ms)
-                .slideY(begin: 0.06, end: 0),
-          for (var i = 0; i < sections.length; i++) ...[
-            _NotificationSectionHeader(
-              title: sections[i].key,
-              subtitle: '${sections[i].value.length} alertas',
-            ),
-            const SizedBox(height: 12),
-            _buildNotificationList(sections[i].value),
-            if (i != sections.length - 1) const SizedBox(height: 18),
-          ],
-        ],
-      ),
+    if (!widget.isAuthenticated) return const SizedBox.shrink();
+    return NotificationsPage(
+      service: widget.modulesService,
+      canCreate: false,
+      canRead: _canReadNotifications,
+      canUpdate: _canUpdateNotifications,
     );
   }
 
   Widget _buildProfileTab() {
-    if (!widget.isAuthenticated) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) {
-          return;
-        }
-        _openGuestProfileAccess();
-      });
-      return const SizedBox.shrink();
-    }
-
-    final initials = _displayName
-        .split(' ')
-        .where((part) => part.trim().isNotEmpty)
-        .take(2)
-        .map((part) => part.trim().substring(0, 1).toUpperCase())
-        .join();
-    final nameParts = _displayName
-        .split(' ')
-        .where((part) => part.trim().isNotEmpty)
-        .map((part) => part.trim())
-        .toList(growable: false);
-    final firstName = nameParts.isEmpty ? null : nameParts.first;
-    final role = widget.sessionController?.role ?? 'guest';
-    final roleLabel = role
-        .replaceAll('_', ' ')
-        .split(' ')
-        .where((part) => part.trim().isNotEmpty)
-        .map(
-          (part) =>
-              '${part[0].toUpperCase()}${part.substring(1).toLowerCase()}',
-        )
-        .join(' ');
-    final emailVerified =
-        widget.sessionController?.session?.emailVerified == true;
-    final activeTicketCount = _tickets
-        .where((ticket) => _ticketStatus(ticket) == _TicketStatus.active)
-        .length;
-    final unreadCount = _notifications.where(_isUnread).length;
-    final permissionCount = widget.sessionController?.permissions.length ?? 0;
-    final nextTicketLabel = activeTicketCount > 0
-        ? 'Tu wallet tiene $activeTicketCount ticket${activeTicketCount == 1 ? '' : 's'} activo${activeTicketCount == 1 ? '' : 's'}.'
-        : 'Todavia no tienes tickets activos en tu wallet.';
-    final accountHighlights = <String>[
-      emailVerified
-          ? 'Correo verificado y listo para recuperar acceso sin friccion.'
-          : 'Correo pendiente de verificacion para cerrar la cuenta.',
-      unreadCount > 0
-          ? 'Tienes $unreadCount alerta${unreadCount == 1 ? '' : 's'} sin leer.'
-          : 'Tu centro de alertas esta al dia.',
-      '$permissionCount permiso${permissionCount == 1 ? '' : 's'} disponible${permissionCount == 1 ? '' : 's'} para este perfil.',
-    ];
-
-    return RefreshIndicator(
-      onRefresh: _loadDashboardData,
-      child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(
-          parent: BouncingScrollPhysics(),
-        ),
-        padding: const EdgeInsets.fromLTRB(20, 18, 20, 132),
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: _FestivalPalette.paperWarm,
-                        borderRadius: BorderRadius.circular(999),
-                        border: Border.all(color: const Color(0x55A6471A)),
-                      ),
-                      child: Text(
-                        'Carivent ID - Hola ${firstName ?? 'Usuario'}',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: _FestivalPalette.ink,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      'Perfil',
-                      style: Theme.of(context).textTheme.headlineMedium
-                          ?.copyWith(
-                            color: _FestivalPalette.coral,
-                            fontWeight: FontWeight.w800,
-                          ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      'Tu centro de cuenta, accesos y actividad en una sola vista.',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: _FestivalPalette.inkSoft,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (_canReadNotifications) ...[
-                const SizedBox(width: 12),
-                _DiscoverIconButton(
-                  icon: Icons.notifications_none_rounded,
-                  badge: unreadCount > 0 ? unreadCount.toString() : null,
-                  onTap: () => _onDestinationSelected(_notificationsTabIndex),
-                ),
-              ],
-            ],
-          ).animate().fadeIn(duration: 320.ms).slideY(begin: 0.06, end: 0),
-          const SizedBox(height: 18),
-          _ProfileHeroCard(
-                displayName: _displayName,
-                email: _email,
-                initials: initials.isEmpty ? 'U' : initials,
-                activeTicketCount: activeTicketCount,
-                unreadCount: unreadCount,
-                nextTicketLabel: nextTicketLabel,
-                onTicketsTap: () => _onDestinationSelected(_ticketsTabIndex),
-                onNotificationsTap: () =>
-                    _onDestinationSelected(_notificationsTabIndex),
-              )
-              .animate(delay: 60.ms)
-              .fadeIn(duration: 380.ms)
-              .slideY(begin: 0.06, end: 0),
-          if (_loading) ...[
-            const SizedBox(height: 18),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(999),
-              child: const LinearProgressIndicator(
-                minHeight: 3,
-                color: Color(0xFF8B5CF6),
-                backgroundColor: Color(0x3311182B),
-              ),
-            ),
-          ],
-          const SizedBox(height: 26),
-          _discoverSectionHeader(
-                'Accesos rapidos',
-                'Salta a las areas que usas a diario sin perder el contexto de tu cuenta.',
-              )
-              .animate(delay: 100.ms)
-              .fadeIn(duration: 360.ms)
-              .slideY(begin: 0.06, end: 0),
-          const SizedBox(height: 14),
-          _ProfileMenuTile(
-                icon: Icons.explore_outlined,
-                title: 'Explorar eventos',
-                subtitle:
-                    'Abre el catalogo completo y filtra experiencias por ritmo o categoria.',
-                badge: '${_events.length} en vivo',
-                accent: const Color(0xFF3B82F6),
-                onTap: () => _onDestinationSelected(_exploreTabIndex),
-              )
-              .animate(delay: 140.ms)
-              .fadeIn(duration: 360.ms)
-              .slideY(begin: 0.06, end: 0),
-          _ProfileMenuTile(
-                icon: Icons.confirmation_num_outlined,
-                title: 'Event Wallet',
-                subtitle:
-                    'Abre QR, revisa pagos y sigue el estado de tus tickets.',
-                badge:
-                    '$activeTicketCount activo${activeTicketCount == 1 ? '' : 's'}',
-                accent: const Color(0xFF8B5CF6),
-                onTap: () => _onDestinationSelected(_ticketsTabIndex),
-              )
-              .animate(delay: 190.ms)
-              .fadeIn(duration: 360.ms)
-              .slideY(begin: 0.06, end: 0),
-          _ProfileMenuTile(
-                icon: Icons.notifications_active_outlined,
-                title: 'Pulse Center',
-                subtitle:
-                    'Controla recordatorios, compras y cambios recientes.',
-                badge: unreadCount > 0
-                    ? '$unreadCount sin leer'
-                    : 'Todo al dia',
-                accent: const Color(0xFF22D3EE),
-                onTap: () => _onDestinationSelected(_notificationsTabIndex),
-              )
-              .animate(delay: 240.ms)
-              .fadeIn(duration: 360.ms)
-              .slideY(begin: 0.06, end: 0),
-          const SizedBox(height: 18),
-          _ProfileStatusPanel(
-                icon: emailVerified
-                    ? Icons.verified_user_outlined
-                    : Icons.mark_email_unread_outlined,
-                accent: emailVerified
-                    ? const Color(0xFF14B8A6)
-                    : const Color(0xFFF59E0B),
-                title: emailVerified
-                    ? 'Cuenta lista para moverse'
-                    : 'Cuenta aun pendiente',
-                subtitle:
-                    'El estado de acceso, la actividad y tus permisos viven aqui para que no tengas que salir de perfil.',
-                highlights: accountHighlights,
-              )
-              .animate(delay: 290.ms)
-              .fadeIn(duration: 360.ms)
-              .slideY(begin: 0.06, end: 0),
-          const SizedBox(height: 18),
-          _GradientActionButton(
-                label: 'Cerrar sesion',
-                icon: Icons.logout_rounded,
-                onTap: widget.onLogout ?? () {},
-              )
-              .animate(delay: 340.ms)
-              .fadeIn(duration: 360.ms)
-              .slideY(begin: 0.06, end: 0),
-        ],
-      ),
+    if (!widget.isAuthenticated) return const SizedBox.shrink();
+    return ProfilePage(
+      sessionController: widget.sessionController!,
+      onLogout: widget.onLogout ?? () async {},
+      onOpenNotifications: () => _onDestinationSelected(_notificationsTabIndex),
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final body = switch (_currentIndex) {
-      _exploreTabIndex => _buildDiscoverTab(),
+      _exploreTabIndex => _buildExplorePageNew(),
       _ticketsTabIndex => _buildTicketsTab(),
       _favoritesTabIndex => _buildFavoritesTab(),
       _notificationsTabIndex => _buildNotificationsTab(),
@@ -8194,6 +7107,7 @@ class _SiteMiniCard extends StatelessWidget {
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   _SiteHeroVisual(
                     siteName: name,
@@ -8204,7 +7118,7 @@ class _SiteMiniCard extends StatelessWidget {
                     height: 86,
                     compact: true,
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 10),
                   Text(
                     name,
                     maxLines: 1,
@@ -8214,7 +7128,7 @@ class _SiteMiniCard extends StatelessWidget {
                       fontWeight: FontWeight.w800,
                     ),
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 4),
                   Text(
                     ubication,
                     maxLines: 1,
@@ -8233,7 +7147,7 @@ class _SiteMiniCard extends StatelessWidget {
                       color: _FestivalPalette.inkSoft,
                     ),
                   ),
-                  const Spacer(),
+                  const SizedBox(height: 8),
                   Row(
                     children: [
                       Icon(
@@ -12728,6 +11642,67 @@ class _ProfileMenuTile extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _DarkDetailRow extends StatelessWidget {
+  const _DarkDetailRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+    this.valueColor,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+  final Color? valueColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            height: 36,
+            width: 36,
+            decoration: BoxDecoration(
+              color: AppTheme.brandPrimary.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: AppTheme.brandPrimary.withValues(alpha: 0.20),
+              ),
+            ),
+            child: Icon(icon, size: 17, color: AppTheme.brandPrimary),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: AppTheme.textSecondary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  value,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: valueColor ?? AppTheme.textPrimary,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

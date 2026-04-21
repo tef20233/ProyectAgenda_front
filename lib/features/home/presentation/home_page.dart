@@ -9,7 +9,7 @@ import 'package:electiva_movil/features/modules/presentation/payments_page.dart'
 import 'package:electiva_movil/features/modules/presentation/security_page.dart';
 import 'package:electiva_movil/features/modules/presentation/sites_page.dart';
 import 'package:electiva_movil/features/modules/presentation/surveys_page.dart';
-import 'package:electiva_movil/features/modules/presentation/tickets_page.dart';
+import 'package:electiva_movil/features/tickets/pages/wallet_page.dart';
 import 'package:electiva_movil/features/modules/presentation/module_widgets.dart';
 import 'package:electiva_movil/core/theme/app_theme.dart';
 import 'package:flutter/material.dart';
@@ -195,13 +195,13 @@ class _HomePageState extends State<HomePage> {
             'CREATE_TICKET',
             'VALIDATE_TICKET',
           },
-        page: TicketsPage(
+page: WalletPage(
             service: widget.modulesService,
+            sessionController: widget.sessionController,
             canCreate: _has('CREATE_TICKET'),
             canRead: _has('READ_TICKETS'),
             canValidate: _has('VALIDATE_TICKET'),
-            emailVerified:
-                widget.sessionController.session?.emailVerified == true,
+            emailVerified: widget.sessionController.session?.emailVerified == true,
             canDelete: widget.sessionController.isAdmin,
           ),
         ),
@@ -1977,7 +1977,7 @@ class _CreatorEventListCard extends StatelessWidget {
                   colors: [AppTheme.brandPrimary, AppTheme.brandGradientEnd],
                 ),
               ),
-              child: snapshot.imageUrl != null && snapshot.imageUrl!.isNotEmpty
+              child: snapshot.imageUrl?.isNotEmpty == true
                   ? ClipRRect(
                       borderRadius: BorderRadius.circular(22),
                       child: Image.network(
@@ -2132,7 +2132,7 @@ class _CreatorEmptyState extends StatelessWidget {
           ),
           if (actionLabel != null && onAction != null) ...[
             const SizedBox(height: 16),
-            FilledButton(onPressed: onAction, child: Text(actionLabel!)),
+FilledButton(onPressed: onAction, child: Text(actionLabel ?? 'Acción')),
           ],
         ],
       ),
@@ -2220,8 +2220,7 @@ class _CreatorEventDetailPage extends StatelessWidget {
                           ),
                         ),
                         child:
-                            snapshot.imageUrl != null &&
-                                snapshot.imageUrl!.isNotEmpty
+snapshot.imageUrl?.isNotEmpty == true
                             ? ClipRRect(
                                 borderRadius: BorderRadius.circular(20),
                                 child: Image.network(

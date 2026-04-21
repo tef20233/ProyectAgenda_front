@@ -19,13 +19,6 @@ class AppConfig {
       return override;
     }
 
-    if (kDebugMode) {
-      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-        return localAndroidApiBaseUrl;
-      }
-      return localHostApiBaseUrl;
-    }
-
     return productionApiBaseUrl;
   }
 

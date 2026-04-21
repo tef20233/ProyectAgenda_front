@@ -78,6 +78,7 @@ class ModulesService {
     int limit = 10,
     bool all = true,
     int? eventId,
+    String? status,
   }) {
     return _getPaged(
       '/tickets/get-tickets',
@@ -86,6 +87,7 @@ class ModulesService {
       all: all,
       extraQuery: {
         ...?(eventId == null ? null : {'eventId': eventId}),
+        ...?(status == null ? null : {'status': status}),
       },
     );
   }
@@ -94,10 +96,12 @@ class ModulesService {
     required int eventId,
     int quantity = 1,
     String? promotionCode,
+    String currency = 'COP',
   }) {
     return _create('/tickets/create-ticket', {
       'eventId': eventId,
       'quantity': quantity,
+      'currency': currency,
       if (promotionCode != null && promotionCode.trim().isNotEmpty)
         'promotionCode': promotionCode.trim(),
     });

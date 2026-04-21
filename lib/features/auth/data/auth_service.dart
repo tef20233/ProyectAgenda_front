@@ -140,6 +140,42 @@ class AuthService {
     await ApiClient.instance.post('/auth/logout', data: {'token': token});
   }
 
+  Future<String> changePassword({
+    required String oldPassword,
+    required String newPassword,
+  }) async {
+    final response = await ApiClient.instance.post(
+      '/auth/change-password',
+      data: {
+        'oldPassword': oldPassword,
+        'newPassword': newPassword,
+      },
+    );
+    return findMessage(response.data) ?? 'Contraseña actualizada con éxito';
+  }
+
+  Future<String> requestPasswordChangeCode({required String emailOrUser}) async {
+    final response = await ApiClient.instance.post(
+      '/auth/request-change-password',
+      data: {}, // Handled by authMiddleware via current session token
+    );
+    return findMessage(response.data) ?? 'Código de verificación enviado al correo';
+  }
+
+  Future<String> verifyPasswordChange({
+    required String code,
+    required String newPassword,
+  }) async {
+    final response = await ApiClient.instance.post(
+      '/auth/confirm-change-password',
+      data: {
+        'code': code.trim(),
+        'newPassword': newPassword,
+      },
+    );
+    return findMessage(response.data) ?? 'Contraseña actualizada correctamente';
+  }
+
   Map<String, dynamic> _extractUserMap(dynamic responseData) {
     if (responseData is Map) {
       final data = responseData['data'];

@@ -387,7 +387,7 @@ class SystemNotificationService {
     try {
       final response = await dio.get<dynamic>(
         '/notifications/get-notifications',
-        queryParameters: {'all': true, 'onlyUnread': true},
+        queryParameters: {'all': true, 'onlyUnread': true, 'limit': 50},
       );
       final root = findFirstMap(response.data);
       final data = root['data'];
@@ -731,6 +731,6 @@ class SystemNotificationService {
     if (message.isNotEmpty) {
       return message;
     }
-    return 'Tienes una nueva notificacion pendiente.';
+    return 'Tienes una nueva notificación pendiente.';
   }
 }

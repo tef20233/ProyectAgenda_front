@@ -180,7 +180,7 @@ class AppNotFoundView extends StatelessWidget {
                         OutlinedButton.icon(
                           onPressed: onSecondaryAction,
                           icon: const Icon(Icons.north_west_rounded),
-                          label: Text(secondaryActionLabel!),
+label: Text(secondaryActionLabel!),
                         ),
                     ],
                   ),

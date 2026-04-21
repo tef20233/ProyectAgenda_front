@@ -139,7 +139,7 @@ class AppEmptyNotificationsView extends StatelessWidget {
                         OutlinedButton.icon(
                           onPressed: onSecondaryAction,
                           icon: const Icon(Icons.notifications_active_outlined),
-                          label: Text(secondaryActionLabel!),
+label: Text(secondaryActionLabel!),
                         ),
                     ],
                   ),

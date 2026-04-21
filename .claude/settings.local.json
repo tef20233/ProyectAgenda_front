@@ -2,7 +2,8 @@
   "permissions": {
     "allow": [
       "Bash(grep -i \"\\\\.dart$\")",
-      "Bash(flutter analyze:*)"
+      "Bash(flutter analyze:*)",
+      "Bash(grep -E \"^error|^ {2,}error\")"
     ]
   }
 }

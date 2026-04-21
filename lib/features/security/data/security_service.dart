@@ -33,6 +33,15 @@ class SecurityService {
     'ASSIGN_PERMISSION_TO_ROLE',
   };
 
+  // Basic permissions every authenticated user gets when the backend
+  // does not include permissions in the login response.
+  static const Set<String> _userPermissionFallback = <String>{
+    'READ_TICKETS',
+    'CREATE_TICKET',
+    'READ_NOTIFICATIONS',
+    'CREATE_SURVEY_RESPONSE',
+  };
+
   Future<Set<String>> getAllPermissionNames({String? token}) async {
     final authToken = token?.trim() ?? '';
     final response = await ApiClient.instance.get(
@@ -65,8 +74,6 @@ class SecurityService {
       return _adminPermissionFallback;
     }
 
-    // Never infer privileged permissions for non-admin users.
-    // If login does not include permissions, fail safe and hide restricted actions.
-    return <String>{};
+    return _userPermissionFallback;
   }
 }

@@ -9,6 +9,12 @@ class PublicCatalogService {
     int limit = 20,
     bool all = true,
     bool allowProtectedFallback = false,
+    String? status,
+    String? type,
+    String? search,
+    String? dateFrom,
+    String? dateTo,
+    int? siteId,
   }) {
     return _getPublicPaged(
       publicCandidates: const ['/public/events', '/public/get-events'],
@@ -18,6 +24,14 @@ class PublicCatalogService {
       page: page,
       limit: limit,
       all: all,
+      extraQuery: {
+        if (status != null) 'status': status,
+        if (type != null) 'type': type,
+        if (search != null && search.isNotEmpty) 'search': search,
+        if (dateFrom != null) 'dateFrom': dateFrom,
+        if (dateTo != null) 'dateTo': dateTo,
+        if (siteId != null) 'siteId': siteId,
+      },
     );
   }
 
@@ -42,8 +56,14 @@ class PublicCatalogService {
     required int page,
     required int limit,
     required bool all,
+    Map<String, dynamic>? extraQuery,
   }) async {
-    final query = <String, dynamic>{'page': page, 'limit': limit, 'all': all};
+    final query = <String, dynamic>{
+      'page': page,
+      'limit': limit,
+      'all': all,
+      ...?extraQuery,
+    };
 
     ApiException? lastApiError;
     Object? lastError;
